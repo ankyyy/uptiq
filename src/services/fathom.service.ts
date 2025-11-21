@@ -65,8 +65,11 @@ const verifyWebhookSignature = (rawBody: string, receivedSignature?: string): vo
 };
 
 export const fathomService = {
-  listMeetings: (context: AuthContext, query?: { cursor?: string; limit?: number }) =>
-    withOAuthRetry(context, (ctx) => fathomClient.listMeetings(ctx, query)),
+  listMeetings: (context: AuthContext, query?: { cursor?: string; limit?: number }) => {
+    // Fathom API doesn't support limit, only cursor-based pagination
+    // We accept limit in our API for consistency but don't pass it to Fathom
+    return withOAuthRetry(context, (ctx) => fathomClient.listMeetings(ctx, { cursor: query?.cursor }));
+  },
 
   getMeetingSummary: (context: AuthContext, meetingId: string) =>
     withOAuthRetry(context, (ctx) => fathomClient.getMeetingSummary(ctx, meetingId)),
@@ -75,12 +78,21 @@ export const fathomService = {
     context: AuthContext,
     meetingId: string,
     query?: { cursor?: string; limit?: number }
-  ) => withOAuthRetry(context, (ctx) => fathomClient.getMeetingTranscript(ctx, meetingId, query)),
+  ) => {
+    // Fathom API doesn't support limit, only cursor-based pagination
+    // We accept limit in our API for consistency but don't pass it to Fathom
+    return withOAuthRetry(context, (ctx) => fathomClient.getMeetingTranscript(ctx, meetingId, { cursor: query?.cursor }));
+  },
 
   handleWebhookEvent: (payload: string, signature?: string) => {
     verifyWebhookSignature(payload, signature);
-    const parsed = JSON.parse(payload);
-    return parsed;
+    
+    try {
+      const parsed = JSON.parse(payload);
+      return parsed;
+    } catch (error) {
+      throw new HttpError(400, 'Invalid JSON payload', error);
+    }
   }
 };
 

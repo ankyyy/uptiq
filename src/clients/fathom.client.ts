@@ -54,10 +54,15 @@ class FathomApiClient {
     const url = new URL(relativePath, normalizedBase);
     if (options.query) {
       Object.entries(options.query).forEach(([key, value]) => {
-        if (value !== undefined) {
+        if (value !== undefined && value !== null) {
           url.searchParams.set(key, String(value));
         }
       });
+    }
+
+    // Debug: Log the final URL being requested
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`[Fathom API] ${options.method ?? 'GET'} ${url.toString()}`);
     }
 
     const response = await fetch(url, {
@@ -72,13 +77,18 @@ class FathomApiClient {
       throw new HttpError(response.status, 'Fathom API request failed', errorBody);
     }
 
-    return (await response.json()) as T;
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      throw new HttpError(502, 'Invalid JSON response from Fathom API', error);
+    }
   }
 
-  listMeetings(context: AuthContext, query?: { cursor?: string; limit?: number }) {
+  listMeetings(context: AuthContext, query?: { cursor?: string }) {
+    // Note: Fathom API uses cursor-based pagination, limit parameter is not supported
     return this.request<ListMeetingsResponse>(context, {
       path: '/meetings',
-      query
+      query: query ? { cursor: query.cursor } : undefined
     });
   }
 
@@ -88,10 +98,11 @@ class FathomApiClient {
     });
   }
 
-  getMeetingTranscript(context: AuthContext, meetingId: string, query?: { cursor?: string; limit?: number }) {
+  getMeetingTranscript(context: AuthContext, meetingId: string, query?: { cursor?: string }) {
+    // Note: Fathom API uses cursor-based pagination, limit parameter is not supported
     return this.request<MeetingTranscriptResponse>(context, {
       path: `/recordings/${meetingId}/transcript`,
-      query
+      query: query ? { cursor: query.cursor } : undefined
     });
   }
 }

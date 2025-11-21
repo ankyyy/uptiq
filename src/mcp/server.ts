@@ -24,37 +24,44 @@ const rl = readline.createInterface({
   terminal: false
 });
 
-const buildAuthContext = (input: any): AuthContext => {
+const buildAuthContext = (input: unknown): AuthContext => {
   if (!input || typeof input !== 'object') {
     throw new HttpError(401, 'Missing auth payload');
   }
 
-  if (input.type === 'apiKey') {
-    if (!input.apiKey) {
+  const authInput = input as Record<string, unknown>;
+
+  if (authInput.type === 'apiKey') {
+    if (!authInput.apiKey || typeof authInput.apiKey !== 'string') {
       throw new HttpError(401, 'apiKey is required for apiKey auth');
     }
-    return { type: 'apiKey', apiKey: String(input.apiKey) };
+    return { type: 'apiKey', apiKey: authInput.apiKey };
   }
 
-  if (input.type === 'oauth') {
-    if (input.accessToken && input.refreshToken && input.expiresAt && input.tokenType) {
+  if (authInput.type === 'oauth') {
+    if (
+      authInput.accessToken &&
+      authInput.refreshToken &&
+      authInput.expiresAt &&
+      authInput.tokenType
+    ) {
       return {
         type: 'oauth',
-        userId: String(input.userId ?? 'mcp-user'),
-        accessToken: String(input.accessToken),
-        refreshToken: String(input.refreshToken),
-        expiresAt: Number(input.expiresAt),
-        tokenType: String(input.tokenType)
+        userId: String(authInput.userId ?? 'mcp-user'),
+        accessToken: String(authInput.accessToken),
+        refreshToken: String(authInput.refreshToken),
+        expiresAt: Number(authInput.expiresAt),
+        tokenType: String(authInput.tokenType)
       };
     }
 
-    if (!input.userId) {
+    if (!authInput.userId || typeof authInput.userId !== 'string') {
       throw new HttpError(401, 'userId required to load stored OAuth tokens');
     }
-    const tokens = oauthService.getTokensOrThrow(String(input.userId));
+    const tokens = oauthService.getTokensOrThrow(authInput.userId);
     return {
       type: 'oauth',
-      userId: String(input.userId),
+      userId: authInput.userId,
       ...tokens
     };
   }
@@ -65,9 +72,9 @@ const buildAuthContext = (input: any): AuthContext => {
 const handlers: Record<string, (params?: Record<string, unknown>) => Promise<unknown>> = {
   list_meetings: async (params) => {
     const auth = buildAuthContext(params?.auth);
+    // Fathom API uses cursor-based pagination only, limit is not supported
     return fathomService.listMeetings(auth, {
-      cursor: params?.cursor as string | undefined,
-      limit: params?.limit as number | undefined
+      cursor: params?.cursor as string | undefined
     });
   },
   get_meeting_summary: async (params) => {
@@ -84,9 +91,9 @@ const handlers: Record<string, (params?: Record<string, unknown>) => Promise<unk
     if (!id) {
       throw new HttpError(400, 'meetingId is required');
     }
+    // Fathom API uses cursor-based pagination only, limit is not supported
     return fathomService.getMeetingTranscript(auth, id, {
-      cursor: params?.cursor as string | undefined,
-      limit: params?.limit as number | undefined
+      cursor: params?.cursor as string | undefined
     });
   },
   handle_webhook_event: async (params) => {
@@ -95,8 +102,11 @@ const handlers: Record<string, (params?: Record<string, unknown>) => Promise<unk
     if (!payload) {
       throw new HttpError(400, 'payload is required');
     }
-    const rawBody = typeof payload === 'string' ? payload : JSON.stringify(payload);
-    return fathomService.handleWebhookEvent(rawBody, signature);
+    // For MCP, payload should be a string (raw body) for signature verification
+    if (typeof payload !== 'string') {
+      throw new HttpError(400, 'payload must be a string (raw body) for signature verification');
+    }
+    return fathomService.handleWebhookEvent(payload, signature);
   }
 };
 

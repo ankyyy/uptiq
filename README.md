@@ -26,9 +26,9 @@ Base URL: `http://localhost:4000`
 
 | Method | Endpoint | Description | Auth |
 | --- | --- | --- | --- |
-| GET | `/api/fathom/meetings` | List paginated meetings (`cursor`, `limit`) | API key or OAuth |
+| GET | `/api/fathom/meetings` | List paginated meetings (`cursor` for pagination) | API key or OAuth |
 | GET | `/api/fathom/meetings/:id/summary` | Fetch highlights + summary | API key or OAuth |
-| GET | `/api/fathom/meetings/:id/transcript` | Fetch transcript chunks (`cursor`, `limit`) | API key or OAuth |
+| GET | `/api/fathom/meetings/:id/transcript` | Fetch transcript chunks (`cursor` for pagination) | API key or OAuth |
 | POST | `/webhook/fathom` | Receive & verify events | HMAC signature |
 | POST | `/api/auth/oauth/token` | Exchange auth code for tokens | Client creds |
 | POST | `/api/auth/oauth/refresh` | Refresh tokens via stored refresh token | Client creds |
@@ -65,10 +65,12 @@ Send JSON-RPC messages via stdin, e.g.:
 ```
 
 Supported methods mirror the REST API:
-- `list_meetings` (`cursor`, `limit`)
+- `list_meetings` (`cursor` for pagination)
 - `get_meeting_summary` (`meetingId`)
-- `get_transcript` (`meetingId`, `cursor`, `limit`)
+- `get_transcript` (`meetingId`, `cursor` for pagination)
 - `handle_webhook_event` (`payload`, `signature`)
+
+**Note:** Fathom API uses cursor-based pagination only. The `limit` parameter is not supported by Fathom's API, so we only use `cursor` for pagination.
 
 For OAuth contexts provide either `{ "type": "oauth", "userId": "demo" }` to use stored tokens or include inline tokens `{ "type": "oauth", "accessToken": "...", ... }`.
 
@@ -79,10 +81,27 @@ For OAuth contexts provide either `{ "type": "oauth", "userId": "demo" }` to use
 - **Logging**: responses strip sensitive tokens; only high-level metadata is returned in logs.
 
 ## Tests
+
+### Automated Tests
 ```bash
 npm test
 ```
 Covers OAuth exchange/refresh flows, authentication middleware branching, and webhook signature validation.
+
+### Manual Testing
+See [TESTING.md](./TESTING.md) for comprehensive testing guide including:
+- REST API endpoint testing
+- MCP server testing
+- Authentication flow testing
+- Webhook signature verification
+- Error case testing
+
+See [OAUTH_TESTING.md](./OAUTH_TESTING.md) for detailed OAuth2 flow testing guide.
+
+Quick test script:
+```bash
+./scripts/test-api.sh
+```
 
 ## Project Structure
 ```
